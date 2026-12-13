@@ -1,0 +1,122 @@
+from sqlmodel import Session, select
+
+from app.models import Task, TaskKind
+
+
+def cleaning_tasks(room_json):
+    return [task for task in room_json["open_tasks"] if task["kind"] == "cleaning"]
+
+
+def test_full_cycle(client):
+    # Room 101 is seeded as occupied.
+    response = client.post("/api/rooms/101/checkout")
+    assert response.status_code == 200
+    room = response.json()
+    assert room["status"] == "dirty"
+    assert len(cleaning_tasks(room)) == 1
+
+    response = client.post("/api/rooms/101/assign", json={"name": "Ana"})
+    assert response.json()["assignee"] == "Ana"
+
+    task_id = cleaning_tasks(room)[0]["id"]
+    response = client.post(f"/api/tasks/{task_id}/complete")
+    assert response.status_code == 200
+    assert response.json()["status"] == "done"
+
+    room = client.get("/api/rooms/101").json()
+    assert room["status"] == "ready"
+    assert room["assignee"] is None  # cleaning finished, so nobody is assigned any more
+    assert room["open_tasks"] == []
+
+    response = client.post("/api/rooms/101/checkin")
+    assert response.status_code == 200
+    assert response.json()["status"] == "occupied"
+
+
+def test_invalid_transition_returns_409(client):
+    # Room 104 is seeded as ready, so it can't be checked out.
+    response = client.post("/api/rooms/104/checkout")
+    assert response.status_code == 409
+    assert response.json() == {"detail": "Room 104 is not occupied, so it can't be checked out."}
+
+
+def test_events_are_idempotent_and_ignore_stale(client, engine):
+    # Room 102 is seeded as occupied, but event e2 checks it IN, which needs "ready".
+    # We get it to ready the way a real hotel would: check out, then finish the cleaning.
+    # This uses only the public API, so the test can't create a state the app couldn't reach.
+    room = client.post("/api/rooms/102/checkout").json()
+    client.post(f"/api/tasks/{cleaning_tasks(room)[0]['id']}/complete")
+    assert client.get("/api/rooms/102").json()["status"] == "ready"
+
+    events = [
+        {"event_id": "e1", "type": "checkout", "room": "101", "occurred_at": "2027-01-10T10:00:00Z"},
+        {"event_id": "e1", "type": "checkout", "room": "101", "occurred_at": "2027-01-10T10:00:00Z"},
+        {"event_id": "e2", "type": "checkin", "room": "102", "occurred_at": "2027-01-10T14:00:00Z"},
+        {"event_id": "e3", "type": "checkout", "room": "102", "occurred_at": "2027-01-10T09:00:00Z"},
+    ]
+    response = client.post("/api/events", json=events)
+    assert response.status_code == 200
+    results = response.json()
+
+    assert [(r["event"]["event_id"], r["outcome"]) for r in results] == [
+        ("e1", "applied"),
+        ("e1", "duplicate"),
+        ("e2", "applied"),
+        ("e3", "stale"),  # 09:00 is older than e2's 14:00
+    ]
+    assert results[1]["event"] == results[0]["event"]  # the duplicate returns the stored e1 unchanged
+    assert results[3]["reason"] == "stale"
+
+    room_101 = client.get("/api/rooms/101").json()
+    assert room_101["status"] == "dirty"
+    assert len(cleaning_tasks(room_101)) == 1
+    # Also check the database directly: exactly one cleaning task ever, open or done.
+    with Session(engine) as session:
+        statement = select(Task).where(Task.room_number == "101", Task.kind == TaskKind.cleaning)
+        assert len(session.exec(statement).all()) == 1
+
+    assert client.get("/api/rooms/102").json()["status"] == "occupied"
+
+
+def test_unknown_room_returns_404(client):
+    response = client.get("/api/rooms/999")
+    assert response.status_code == 404
+    assert response.json() == {"detail": "Room 999 does not exist."}
+
+    response = client.post("/api/rooms/999/checkout")
+    assert response.status_code == 404
+
+
+def test_event_for_unknown_room(client):
+    event = {"event_id": "u1", "type": "checkout", "room": "999", "occurred_at": "2027-01-10T10:00:00Z"}
+    response = client.post("/api/events", json=event)
+    assert response.status_code == 200
+    result = response.json()[0]
+    assert result["outcome"] == "unknown_room"
+    assert result["reason"] == "unknown room"
+    assert result["event"]["applied"] is False
+
+
+def test_checkout_event_for_ready_room_is_rejected(client):
+    # Room 104 is seeded as ready, so a checkout can't apply.
+    event = {"event_id": "r1", "type": "checkout", "room": "104", "occurred_at": "2027-01-10T10:00:00Z"}
+    result = client.post("/api/events", json=event).json()[0]
+    assert result["outcome"] == "rejected"
+    assert result["reason"] == "Room 104 is not occupied, so it can't be checked out."
+
+    room = client.get("/api/rooms/104").json()
+    assert room["status"] == "ready"
+    assert room["open_tasks"] == []
+
+
+def test_repeated_event_id_is_duplicate_and_changes_nothing(client):
+    event = {"event_id": "d1", "type": "checkout", "room": "101", "occurred_at": "2027-01-10T10:00:00Z"}
+    first = client.post("/api/events", json=event).json()[0]
+    assert first["outcome"] == "applied"
+    room_after_first = client.get("/api/rooms/101").json()
+
+    # The same event delivered again in a separate request, like a retry.
+    second = client.post("/api/events", json=event).json()[0]
+    assert second["outcome"] == "duplicate"
+    assert second["event"] == first["event"]  # the stored event comes back unchanged
+    assert client.get("/api/rooms/101").json() == room_after_first  # no state change

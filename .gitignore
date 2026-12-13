@@ -1,0 +1,12 @@
+# Secrets
+.env
+
+# Virtualenv
+.venv/
+
+# SQLite database
+*.db
+
+# Python / pytest caches
+__pycache__/
+.pytest_cache/

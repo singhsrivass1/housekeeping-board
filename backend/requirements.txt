@@ -1,0 +1,5 @@
+fastapi==0.168.0
+uvicorn==0.56.0
+sqlmodel==0.0.50
+pytest==9.2.0
+httpx==0.29.0
