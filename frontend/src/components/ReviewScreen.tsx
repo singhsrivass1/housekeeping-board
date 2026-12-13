@@ -95,7 +95,8 @@ function ReviewCard({ request, rooms, onDone, showToast }: {
         <dt className="text-gray-600">Room</dt>
         <dd>{request.room_number ?? 'Not selected'}</dd>
         <dt className="text-gray-600">Why</dt>
-        <dd>{request.review_reason}</dd>
+        {/* "processing" is the backend's marker for a request the AI hasn't answered yet. */}
+        <dd>{request.review_reason === 'processing' ? 'AI is still reading this' : request.review_reason}</dd>
         <dt className="text-gray-600">Received</dt>
         <dd>{new Date(request.created_at).toLocaleString()}</dd>
       </dl>

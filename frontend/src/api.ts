@@ -29,6 +29,7 @@ export const api = {
   checkIn: (room: string) => call<Room>(`/rooms/${room}/checkin`, 'POST'),
   assign: (room: string, name: string) => call<Room>(`/rooms/${room}/assign`, 'POST', { name }),
   completeTask: (taskId: number) => call<Task>(`/tasks/${taskId}/complete`, 'POST'),
+  getStaff: () => call<string[]>('/staff'),
   getRequests: (status?: RequestStatus) =>
     call<GuestRequest[]>(status ? `/requests?status=${status}` : '/requests'),
   submitRequest: (text: string, room: string) => call<GuestRequest>('/requests', 'POST', { text, room }),

@@ -1,0 +1,22 @@
+# Render Blueprint: one free web service. The build installs the back end and builds the
+# front end; uvicorn then serves the API and the built front end on Render's $PORT.
+services:
+  - type: web
+    name: hotel-housekeeping
+    runtime: python
+    plan: free
+    buildCommand: pip install -r backend/requirements.txt && cd frontend && npm ci --include=dev && npm run build
+    startCommand: cd backend && uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health
+    autoDeployTrigger: commit
+    envVars:
+      - key: PYTHON_VERSION # Render's default for new services is 3.14; this app is built and tested on 3.12
+        value: 3.12.10
+      - key: NODE_VERSION
+        value: 24.13.0
+      - key: DATABASE_URL # Neon connection string, entered in the Render dashboard
+        sync: false
+      - key: GEMINI_API_KEY # entered in the Render dashboard; without it, requests go to staff review
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-3.5-flash-lite

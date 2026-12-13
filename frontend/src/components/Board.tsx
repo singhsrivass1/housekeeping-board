@@ -88,7 +88,6 @@ export function Board({ showToast }: { showToast: (message: string) => void }) {
         <RoomSheet
           key={selected.number}
           room={selected}
-          rooms={rooms}
           requests={data?.requests ?? []}
           onClose={() => setOpenRoom(null)}
           onChanged={reload}
@@ -130,7 +129,7 @@ function RoomSection({ title, empty, rooms, onOpen }: {
 
 // The whole card is one button, so it's an easy target on a phone.
 function RoomCard({ room, onOpen }: { room: Room; onOpen: () => void }) {
-  const guestTasks = room.open_tasks.filter((task) => task.kind !== 'cleaning').length
+  const guestRequests = room.open_tasks.filter((task) => task.source === 'guest_ai').length
   return (
     <button
       type="button"
@@ -143,12 +142,12 @@ function RoomCard({ room, onOpen }: { room: Room; onOpen: () => void }) {
         <StatusChip status={room.status} />
       </span>
       <span className="text-sm text-gray-600">{room.assignee ?? 'Unassigned'}</span>
-      {(room.arriving_today || guestTasks > 0) && (
+      {(room.arriving_today || guestRequests > 0) && (
         <span className="flex flex-wrap gap-1.5">
           {room.arriving_today && <ArrivingBadge />}
-          {guestTasks > 0 && (
+          {guestRequests > 0 && (
             <span className="rounded-md bg-gray-100 px-2 py-0.5 text-sm text-gray-700">
-              {guestTasks} guest {guestTasks === 1 ? 'task' : 'tasks'}
+              {guestRequests} guest {guestRequests === 1 ? 'request' : 'requests'}
             </span>
           )}
         </span>

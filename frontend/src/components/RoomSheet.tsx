@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { api, errorMessage } from '../api'
 import { KIND_LABELS, type GuestRequest, type Room, type Task } from '../types'
+import { usePoll } from '../usePoll'
 import { ArrivingBadge, Button, InlineError, StatusChip } from './ui'
 
 type Props = {
   room: Room
-  rooms: Room[] // all rooms, for the quick-pick cleaner names
   requests: GuestRequest[] // all guest requests, to quote the guest next to their tasks
   onClose: () => void
   onChanged: () => Promise<void> // reloads the board
@@ -34,7 +34,8 @@ function groupByRequest(tasks: Task[]): [number | null, Task[]][] {
   return [...groups.entries()]
 }
 
-export function RoomSheet({ room, rooms, requests, onClose, onChanged, showToast }: Props) {
+export function RoomSheet({ room, requests, onClose, onChanged, showToast }: Props) {
+  const staff = usePoll(api.getStaff) // the team's names, for quick picks
   const [pending, setPending] = useState<string | null>(null) // the action running right now
   const [error, setError] = useState<{ action: string; message: string } | null>(null)
   const [name, setName] = useState('')
@@ -97,7 +98,7 @@ export function RoomSheet({ room, rooms, requests, onClose, onChanged, showToast
   const main = mainAction(room, cleaningTask)
   // A dirty room's cleaning task is what "Mark cleaned" completes, so it isn't listed again.
   const tasks = room.status === 'dirty' ? room.open_tasks.filter((task) => task !== cleaningTask) : room.open_tasks
-  const names = [...new Set(rooms.map((r) => r.assignee).filter((assignee) => assignee !== null))].sort()
+  const names = staff.data ?? []
 
   return (
     // Clicking the dimmed backdrop closes the sheet; clicks inside the panel don't.
@@ -110,6 +111,7 @@ export function RoomSheet({ room, rooms, requests, onClose, onChanged, showToast
         tabIndex={-1}
         onClick={(event) => event.stopPropagation()}
         className="max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-t-2xl bg-white p-5 shadow-xl focus:outline-none"
+        style={{ paddingBottom: 'calc(1.25rem + env(safe-area-inset-bottom))' }} // clear of the home bar
       >
         <div className="flex items-start justify-between gap-4">
           <div>

@@ -9,11 +9,14 @@ FastAPI back end plus a small React front end. An AI step turns guests' free-tex
 - `backend/app/routes/` are thin HTTP wrappers that only call `domain.py`.
 - `backend/app/models.py` has the SQLModel tables (Room, Task, Event, GuestRequest); `schemas.py` has the request/response models.
 - `backend/app/llm.py` is the AI behind one method, `parse_request(text, room_hint, valid_rooms) -> ParsedRequest`: `GeminiProvider` (google-genai, JSON-schema output, 10 s timeout, no retries), `NotConfiguredProvider` (no key), and `FakeProvider` (tests override the `get_llm` dependency with it). `domain.submit_guest_request` saves the request first, validates every AI answer with its own rules, and turns any AI problem into `needs_review`, never an error.
-- AI config lives in `backend/.env` (gitignored; never commit or log the key): `GEMINI_API_KEY`, optional `GEMINI_MODEL` (default `gemini-3.5-flash-lite`). It is read once per server start.
-- A partial unique index allows at most one open cleaning task per room.
-- No migrations: after changing models, delete `backend/housekeeping.db`; it is recreated and reseeded on startup.
-- SQLite file: `backend/housekeeping.db`. All datetimes are timezone-aware UTC (SQLModel's `UTCDateTime` column type enforces this); incoming event times must include a timezone.
-- SQLite foreign keys are enforced: `db.enable_foreign_keys` runs `PRAGMA foreign_keys=ON` on every connection (the test engine too).
+- Config comes from the environment, and locally from `backend/.env` (gitignored; never commit or log the key; `backend/.env.example` lists the names): `GEMINI_API_KEY`, optional `GEMINI_MODEL` (default `gemini-3.5-flash-lite`), optional `DATABASE_URL`. It is read once per server start.
+- Database: the SQLite file `backend/housekeeping.db` by default, Postgres when `DATABASE_URL` is set (Neon in production; psycopg 3). Tests always use in-memory SQLite.
+- A partial unique index allows at most one open cleaning task per room (declared for SQLite and Postgres).
+- No migrations: after changing models, delete `backend/housekeeping.db` (on Postgres, drop the tables and enum types); it is recreated and reseeded on startup.
+- All datetimes are timezone-aware UTC (SQLModel's `UTCDateTime` column type enforces this); incoming event times must include a timezone.
+- SQLite foreign keys are enforced: `db.enable_foreign_keys` runs `PRAGMA foreign_keys=ON` on every SQLite connection (the test engine too). Postgres always enforces them.
+- `GET /api/staff` returns the fixed staff list (`domain.STAFF`), used for quick picks. `GET`/`HEAD /api/health` never touches the database or the AI, so an uptime pinger can call it.
+- Deployment: `render.yaml` (Render free web service; one build installs the back end and builds the front end, then uvicorn serves both on `$PORT`).
 - `POST /api/events` returns one result per event: `outcome` (applied | duplicate | stale | unknown_room | rejected), `reason`, and the stored `event`.
 - Errors: `DomainError` -> 409, `NotFoundError` -> 404, `InvalidInputError` / bad request -> 422. Body is always `{"detail": "..."}`.
 

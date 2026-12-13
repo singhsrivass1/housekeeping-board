@@ -284,6 +284,14 @@ def dismiss_guest_request(session: Session, request_id: int) -> GuestRequest:
 
 # ---------- demo data ----------
 
+# The housekeeping team, offered as quick picks when assigning a cleaner. A fixed list for now.
+STAFF = ["Ana", "Ben", "Carla", "Dev"]
+
+
+def list_staff() -> list[str]:
+    return list(STAFF)
+
+
 # (number, status, assignee, arriving_today)
 SEED_ROOMS = [
     ("101", RoomStatus.occupied, None, False),

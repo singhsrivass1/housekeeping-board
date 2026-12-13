@@ -13,7 +13,8 @@ const TITLES: Record<string, string> = {
 
 export default function App() {
   const path = usePath()
-  const [toast, setToast] = useState<{ message: string; id: number } | null>(null)
+  // A toast belongs to the screen it was shown on, so navigating away clears it.
+  const [toast, setToast] = useState<{ message: string; id: number; path: string } | null>(null)
 
   useEffect(() => {
     document.title = `${TITLES[path] ?? 'Not found'} · Housekeeping`
@@ -27,7 +28,7 @@ export default function App() {
   }, [toast])
 
   function showToast(message: string) {
-    setToast({ message, id: Date.now() })
+    setToast({ message, id: Date.now(), path })
   }
 
   let screen: ReactNode
@@ -45,9 +46,15 @@ export default function App() {
   return (
     <>
       {screen}
-      {/* Always in the page so screen readers announce each message. Drawn above the room sheet. */}
-      <div role="status" aria-live="polite" className="pointer-events-none fixed inset-x-0 top-4 z-50 flex justify-center px-4">
-        {toast && (
+      {/* Always in the page so screen readers announce each message. At the bottom, above
+          the safe area (e.g. the iPhone home bar), and drawn above the room sheet. */}
+      <div
+        role="status"
+        aria-live="polite"
+        className="pointer-events-none fixed inset-x-0 bottom-0 z-50 flex justify-center px-4"
+        style={{ paddingBottom: 'calc(1rem + env(safe-area-inset-bottom))' }}
+      >
+        {toast?.path === path && (
           <p key={toast.id} className="rounded-lg bg-gray-900 px-4 py-2 text-white shadow-lg">
             {toast.message}
           </p>

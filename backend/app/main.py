@@ -10,7 +10,7 @@ from sqlmodel import Session
 
 from app import domain
 from app.db import create_tables, engine
-from app.routes import demo, events, guest_requests, rooms, tasks
+from app.routes import demo, events, guest_requests, rooms, staff, tasks
 
 # The built frontend (`npm run build` in frontend/). Serving it here makes production one service.
 FRONTEND_DIST = Path(__file__).resolve().parent.parent.parent / "frontend" / "dist"
@@ -59,10 +59,13 @@ app.include_router(rooms.router)
 app.include_router(tasks.router)
 app.include_router(events.router)
 app.include_router(guest_requests.router)
+app.include_router(staff.router)
 app.include_router(demo.router)
 
 
-@app.get("/api/health")
+# Cheap on purpose (no database, no AI), so an uptime pinger can call it often.
+# HEAD is accepted because some pingers use it.
+@app.api_route("/api/health", methods=["GET", "HEAD"])
 def health():
     return {"status": "ok"}
 

@@ -9,6 +9,9 @@
 body {
   background-color: var(--color-gray-50);
   color: var(--color-gray-900);
+  /* viewport-fit=cover lets the page reach the screen edges; keep content clear of notches. */
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
 }
 
 /* A clearly visible focus ring for keyboard users, on everything focusable.

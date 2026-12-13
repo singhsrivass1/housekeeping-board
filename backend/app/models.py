@@ -61,14 +61,19 @@ class Room(SQLModel, table=True):
     last_event_at: datetime | None = None  # occurred_at of the last applied event
 
 
+OPEN_CLEANING_TASK = sql_text("kind = 'cleaning' AND status = 'open'")
+
+
 class Task(SQLModel, table=True):
-    # The database itself guarantees at most one OPEN cleaning task per room.
+    # The database itself guarantees at most one OPEN cleaning task per room:
+    # a partial unique index, written out for SQLite and for Postgres.
     __table_args__ = (
         Index(
             "one_open_cleaning_task_per_room",
             "room_number",
             unique=True,
-            sqlite_where=sql_text("kind = 'cleaning' AND status = 'open'"),
+            sqlite_where=OPEN_CLEANING_TASK,
+            postgresql_where=OPEN_CLEANING_TASK,
         ),
     )
 

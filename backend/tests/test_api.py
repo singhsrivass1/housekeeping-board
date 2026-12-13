@@ -123,6 +123,16 @@ def test_repeated_event_id_is_duplicate_and_changes_nothing(client):
     assert client.get("/api/rooms/101").json() == room_after_first  # no state change
 
 
+def test_staff_list(client):
+    assert client.get("/api/staff").json() == ["Ana", "Ben", "Carla", "Dev"]
+
+
+def test_health_is_cheap(client, fake_llm):
+    assert client.get("/api/health").json() == {"status": "ok"}
+    assert client.head("/api/health").status_code == 200  # some uptime pingers send HEAD
+    assert fake_llm.calls == []  # it never touches the AI
+
+
 def test_concurrent_checkout_never_creates_a_second_cleaning_task(client, engine, monkeypatch):
     # Simulate the race: another request has just created room 101's open cleaning task,
     # but our "is there one already?" check ran a moment earlier and saw nothing.
