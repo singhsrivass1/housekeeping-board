@@ -6,6 +6,7 @@ from sqlmodel import Session, SQLModel, create_engine
 
 from app import domain
 from app.db import enable_foreign_keys, get_session
+from app.llm import FakeProvider, get_llm
 from app.main import app
 
 
@@ -26,14 +27,21 @@ def engine():
 
 
 @pytest.fixture
-def client(engine):
-    """An HTTP client whose requests use the test database instead of the real file."""
+def fake_llm():
+    """Stands in for the AI. A test sets .result or .error before posting a request."""
+    return FakeProvider()
+
+
+@pytest.fixture
+def client(engine, fake_llm):
+    """An HTTP client that uses the test database and the fake AI instead of the real ones."""
 
     def get_test_session():
         with Session(engine, expire_on_commit=False) as session:
             yield session
 
     app.dependency_overrides[get_session] = get_test_session
+    app.dependency_overrides[get_llm] = lambda: fake_llm  # tests never reach the network
     # Deliberately not "with TestClient(app)": that would run the startup hook,
     # which creates and seeds the real SQLite file.
     yield TestClient(app)

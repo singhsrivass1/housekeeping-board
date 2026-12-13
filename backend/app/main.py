@@ -9,7 +9,7 @@ from sqlmodel import Session
 
 from app import domain
 from app.db import create_tables, engine
-from app.routes import demo, events, rooms, tasks
+from app.routes import demo, events, guest_requests, rooms, tasks
 
 
 @asynccontextmanager
@@ -54,6 +54,7 @@ async def handle_validation_error(request: Request, error: RequestValidationErro
 app.include_router(rooms.router)
 app.include_router(tasks.router)
 app.include_router(events.router)
+app.include_router(guest_requests.router)
 app.include_router(demo.router)
 
 

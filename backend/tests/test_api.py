@@ -1,6 +1,7 @@
 from sqlmodel import Session, select
 
-from app.models import Task, TaskKind
+from app import domain
+from app.models import Task, TaskKind, TaskSource, TaskStatus
 
 
 def cleaning_tasks(room_json):
@@ -120,3 +121,30 @@ def test_repeated_event_id_is_duplicate_and_changes_nothing(client):
     assert second["outcome"] == "duplicate"
     assert second["event"] == first["event"]  # the stored event comes back unchanged
     assert client.get("/api/rooms/101").json() == room_after_first  # no state change
+
+
+def test_concurrent_checkout_never_creates_a_second_cleaning_task(client, engine, monkeypatch):
+    # Simulate the race: another request has just created room 101's open cleaning task,
+    # but our "is there one already?" check ran a moment earlier and saw nothing.
+    with Session(engine) as session:
+        session.add(
+            Task(room_number="101", kind=TaskKind.cleaning, description="Clean", source=TaskSource.system)
+        )
+        session.commit()
+    monkeypatch.setattr(domain, "_open_cleaning_task", lambda session, room_number: None)
+
+    response = client.post("/api/rooms/101/checkout")
+    assert response.status_code == 409  # a clear conflict, not a 500
+    assert response.json() == {"detail": "Room 101 was just checked out by another request."}
+
+    # The same race through an event: stored as rejected, with the reason.
+    event = {"event_id": "c1", "type": "checkout", "room": "101", "occurred_at": "2027-01-10T10:00:00Z"}
+    result = client.post("/api/events", json=event).json()[0]
+    assert result["outcome"] == "rejected"
+    assert result["reason"] == "Room 101 was just checked out by another request."
+
+    with Session(engine) as session:
+        statement = select(Task).where(
+            Task.room_number == "101", Task.kind == TaskKind.cleaning, Task.status == TaskStatus.open
+        )
+        assert len(session.exec(statement).all()) == 1

@@ -8,6 +8,8 @@ datetimes (even from SQLite). So every datetime in this app is aware and in UTC.
 from datetime import UTC, datetime
 from enum import StrEnum
 
+from sqlalchemy import Index
+from sqlalchemy import text as sql_text
 from sqlmodel import Field, SQLModel
 
 
@@ -45,6 +47,12 @@ class EventType(StrEnum):
     checkin = "checkin"
 
 
+class RequestStatus(StrEnum):
+    needs_review = "needs_review"
+    processed = "processed"
+    dismissed = "dismissed"
+
+
 class Room(SQLModel, table=True):
     number: str = Field(primary_key=True)
     status: RoomStatus
@@ -54,12 +62,23 @@ class Room(SQLModel, table=True):
 
 
 class Task(SQLModel, table=True):
+    # The database itself guarantees at most one OPEN cleaning task per room.
+    __table_args__ = (
+        Index(
+            "one_open_cleaning_task_per_room",
+            "room_number",
+            unique=True,
+            sqlite_where=sql_text("kind = 'cleaning' AND status = 'open'"),
+        ),
+    )
+
     id: int | None = Field(default=None, primary_key=True)  # set by the database
     room_number: str = Field(foreign_key="room.number")
     kind: TaskKind
     description: str
     status: TaskStatus = TaskStatus.open
     source: TaskSource
+    request_id: int | None = Field(default=None, foreign_key="guestrequest.id")  # its guest request
     created_at: datetime = Field(default_factory=utc_now)
     completed_at: datetime | None = None
 
@@ -72,3 +91,13 @@ class Event(SQLModel, table=True):
     received_at: datetime = Field(default_factory=utc_now)
     applied: bool
     reason: str
+
+
+class GuestRequest(SQLModel, table=True):
+    id: int | None = Field(default=None, primary_key=True)
+    room_number: str | None = Field(default=None, foreign_key="room.number")  # what the guest selected
+    text: str
+    status: RequestStatus
+    review_reason: str | None = None  # why a person needs to look at it
+    ai_output: str | None = None  # the AI's answer as JSON text, kept for debugging
+    created_at: datetime = Field(default_factory=utc_now)

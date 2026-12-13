@@ -2,7 +2,8 @@
 
 Rules of this module:
 - Routes call these functions and do nothing else.
-- Each public function that changes data commits once, at the end.
+- Each public function that changes data commits at the end. (submit_guest_request also
+  commits early, so the request is saved before the AI is called.)
 - Validation happens before any change, so a raised error leaves nothing half-done.
 - Objects loaded through the session are tracked: changing an attribute is enough.
   session.add() is only needed for brand-new objects.
@@ -13,9 +14,12 @@ from datetime import UTC
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
+from app.llm import LLMError, LLMProvider, ParsedRequest
 from app.models import (
     Event,
     EventType,
+    GuestRequest,
+    RequestStatus,
     Room,
     RoomStatus,
     Task,
@@ -24,7 +28,16 @@ from app.models import (
     TaskStatus,
     utc_now,
 )
-from app.schemas import EventIn, EventOut, EventOutcome, EventResult, RoomOut, TaskOut
+from app.schemas import (
+    EventIn,
+    EventOut,
+    EventOutcome,
+    EventResult,
+    GuestRequestOut,
+    RoomOut,
+    TaskItem,
+    TaskOut,
+)
 
 
 class DomainError(Exception):
@@ -160,6 +173,115 @@ def ingest_event(session: Session, event_in: EventIn) -> EventResult:
     return EventResult(outcome=outcome, reason=event.reason, event=EventOut.model_validate(event))
 
 
+# ---------- guest requests (the AI feature) ----------
+
+MAX_REQUEST_LENGTH = 500
+
+
+def list_guest_requests(session: Session, status: RequestStatus | None) -> list[GuestRequestOut]:
+    """Oldest first, so the review queue is worked in order."""
+    statement = select(GuestRequest).order_by(GuestRequest.created_at, GuestRequest.id)
+    if status is not None:
+        statement = statement.where(GuestRequest.status == status)
+    return [_request_view(session, request) for request in session.exec(statement).all()]
+
+
+def get_guest_request(session: Session, request_id: int) -> GuestRequestOut:
+    return _request_view(session, _find_request(session, request_id))
+
+
+def submit_guest_request(
+    session: Session, text: str, room_hint: str | None, llm: LLMProvider
+) -> GuestRequest:
+    """Save a guest's free-text request, then let the AI turn it into tasks if it safely can.
+
+    AI problems never raise: the request is already saved, so it simply waits for a person.
+    """
+    text = text.strip()
+    if not text:
+        raise InvalidInputError("Request text can't be empty.")
+    if len(text) > MAX_REQUEST_LENGTH:
+        raise InvalidInputError(f"Request text can't be longer than {MAX_REQUEST_LENGTH} characters.")
+    if room_hint is not None:
+        _find_room(session, room_hint)  # 404 if the selected room doesn't exist
+
+    # 1. Save it first, so it survives whatever happens next.
+    request = GuestRequest(
+        room_number=room_hint,
+        text=text,
+        status=RequestStatus.needs_review,
+        review_reason="processing",
+    )
+    session.add(request)
+    session.commit()
+
+    # 2. Ask the AI. Any failure at all means a person reviews it.
+    valid_rooms = list(session.exec(select(Room.number).order_by(Room.number)).all())
+    try:
+        parsed = llm.parse_request(text, room_hint, valid_rooms)
+    except LLMError as error:
+        return _send_to_review(session, request, str(error), ai_output=error.raw_output)
+    except Exception as error:  # a bug or an unexpected SDK error: still not the guest's problem
+        reason = f"The AI step failed unexpectedly ({type(error).__name__})."
+        return _send_to_review(session, request, reason)
+    ai_output = parsed.model_dump_json()
+
+    # Staff may have resolved or dismissed it while we waited for the AI; their decision wins.
+    session.refresh(request)
+    if request.status != RequestStatus.needs_review:
+        return request
+
+    # 3. Check the answer with our own rules, whatever the AI says.
+    room = parsed.room or room_hint  # the AI's room, otherwise the one the guest selected
+    reason = _review_reason(parsed, room, room_hint, valid_rooms)
+    if reason is not None:
+        return _send_to_review(session, request, reason, ai_output=ai_output)
+
+    # 4. All good: create the tasks, linked back to this request.
+    _add_tasks(session, request.id, room, parsed.items, TaskSource.guest_ai)
+    request.status = RequestStatus.processed
+    request.review_reason = None
+    request.ai_output = ai_output
+    try:
+        session.commit()
+    except IntegrityError:
+        # The one rule new tasks can break: at most one open cleaning task per room.
+        session.rollback()
+        reason = f"Room {room} can only have one open cleaning task."
+        return _send_to_review(session, request, reason, ai_output=ai_output)
+    return request
+
+
+def resolve_guest_request(
+    session: Session, request_id: int, room_number: str, items: list[TaskItem]
+) -> GuestRequest:
+    """A person decides what the request means and creates its tasks by hand."""
+    request = _find_request(session, request_id)
+    if request.status != RequestStatus.needs_review:
+        raise DomainError(f"Request {request_id} is already {request.status}.")
+    _find_room(session, room_number)  # 404 if the room doesn't exist
+    if not items:
+        raise InvalidInputError("Add at least one task.")
+
+    _add_tasks(session, request.id, room_number, items, TaskSource.staff)
+    request.status = RequestStatus.processed
+    try:
+        session.commit()
+    except IntegrityError:
+        session.rollback()  # the one rule new tasks can break: one open cleaning task per room
+        raise DomainError(f"Room {room_number} can only have one open cleaning task.")
+    return request
+
+
+def dismiss_guest_request(session: Session, request_id: int) -> GuestRequest:
+    request = _find_request(session, request_id)
+    if request.status != RequestStatus.needs_review:
+        raise DomainError(f"Request {request_id} is already {request.status}.")
+    request.status = RequestStatus.dismissed
+    session.commit()
+    return request
+
+
 # ---------- demo data ----------
 
 # (number, status, assignee, arriving_today)
@@ -192,10 +314,12 @@ def seed_if_empty(session: Session) -> None:
 
 def reset_demo(session: Session) -> None:
     """Delete everything and load the demo data again."""
-    for model in (Task, Event, Room):
+    # Children before parents, because foreign keys are enforced:
+    # tasks point at requests and rooms, and requests point at rooms.
+    for model in (Task, Event, GuestRequest, Room):
         for row in session.exec(select(model)).all():
             session.delete(row)
-    session.flush()  # send the deletes before re-adding rooms with the same numbers
+        session.flush()  # send this table's deletes before moving on to the next one
     _add_seed_data(session)
     session.commit()
 
@@ -214,9 +338,17 @@ def _check_out(session: Session, room: Room) -> None:
     if room.status != RoomStatus.occupied:
         raise DomainError(f"Room {room.number} is not occupied, so it can't be checked out.")
     room.status = RoomStatus.dirty
-    # Defensive: never create a second open cleaning task for the same room.
+    # A room may have only one open cleaning task. We check first, and the database's
+    # unique index catches the rare case where another request slips in between.
     if _open_cleaning_task(session, room.number) is None:
         session.add(_new_cleaning_task(room.number))
+        try:
+            session.flush()  # send it now, so the index objects here rather than at commit
+        except IntegrityError:
+            # Another request created this room's open cleaning task a moment ago,
+            # i.e. it checked the room out first. Undo our changes and report a conflict.
+            session.rollback()
+            raise DomainError(f"Room {room.number} was just checked out by another request.")
 
 
 def _check_in(room: Room) -> None:
@@ -252,11 +384,75 @@ def _duplicate_result(stored: Event) -> EventResult:
     )
 
 
+def _find_request(session: Session, request_id: int) -> GuestRequest:
+    request = session.get(GuestRequest, request_id)
+    if request is None:
+        raise NotFoundError(f"Request {request_id} does not exist.")
+    return request
+
+
+def _review_reason(
+    parsed: ParsedRequest, room: str | None, room_hint: str | None, valid_rooms: list[str]
+) -> str | None:
+    """Why a person must look at the AI's answer, or None if it's safe to act on."""
+    if parsed.unclear:
+        return f"The AI was unsure: {parsed.unclear}"
+    if room is None:
+        return "The AI couldn't tell which room this is for."
+    if room not in valid_rooms:
+        return f"The AI chose room {room}, which doesn't exist."
+    if room_hint is not None and room != room_hint:
+        return f"The guest selected room {room_hint}, but the AI thinks it's for room {room}."
+    if not parsed.items:
+        return "The AI found nothing to do in this request."
+    return None
+
+
+def _send_to_review(
+    session: Session, request: GuestRequest, reason: str, ai_output: str | None = None
+) -> GuestRequest:
+    request.status = RequestStatus.needs_review
+    request.review_reason = reason
+    request.ai_output = ai_output
+    session.commit()
+    return request
+
+
+def _add_tasks(
+    session: Session, request_id: int, room_number: str, items: list[TaskItem], source: TaskSource
+) -> None:
+    for item in items:
+        session.add(
+            Task(
+                room_number=room_number,
+                kind=item.kind,
+                description=item.description,
+                source=source,
+                request_id=request_id,
+            )
+        )
+
+
+def _request_view(session: Session, request: GuestRequest) -> GuestRequestOut:
+    statement = select(Task).where(Task.request_id == request.id).order_by(Task.created_at, Task.id)
+    tasks = session.exec(statement).all()
+    return GuestRequestOut(
+        id=request.id,
+        room_number=request.room_number,
+        text=request.text,
+        status=request.status,
+        review_reason=request.review_reason,
+        ai_output=request.ai_output,
+        created_at=request.created_at,
+        tasks=[TaskOut.model_validate(task) for task in tasks],
+    )
+
+
 def _room_view(session: Session, room: Room) -> RoomOut:
     statement = (
         select(Task)
         .where(Task.room_number == room.number, Task.status == TaskStatus.open)
-        .order_by(Task.created_at)
+        .order_by(Task.created_at, Task.id)  # id breaks ties between tasks created together
     )
     open_tasks = session.exec(statement).all()
     return RoomOut(

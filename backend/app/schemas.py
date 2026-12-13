@@ -5,7 +5,7 @@ from enum import StrEnum
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
-from app.models import EventType, RoomStatus, TaskKind, TaskSource, TaskStatus
+from app.models import EventType, RequestStatus, RoomStatus, TaskKind, TaskSource, TaskStatus
 
 
 # ---------- requests ----------
@@ -21,6 +21,25 @@ class EventIn(BaseModel):
     occurred_at: AwareDatetime  # must include a timezone, e.g. "...Z"; otherwise 422
 
 
+class TaskItem(BaseModel):
+    """One task to create: from the AI's answer, or from staff resolving a request."""
+
+    model_config = ConfigDict(str_strip_whitespace=True)  # trim surrounding spaces
+
+    kind: TaskKind
+    description: str = Field(min_length=1, max_length=200)
+
+
+class GuestRequestIn(BaseModel):
+    text: str
+    room: str | None = Field(default=None, min_length=1)  # the room the guest selected, if any
+
+
+class ResolveIn(BaseModel):
+    room: str
+    items: list[TaskItem]
+
+
 # ---------- responses ----------
 
 class TaskOut(BaseModel):
@@ -32,6 +51,7 @@ class TaskOut(BaseModel):
     description: str
     status: TaskStatus
     source: TaskSource
+    request_id: int | None
     created_at: datetime
     completed_at: datetime | None
 
@@ -71,3 +91,14 @@ class EventResult(BaseModel):
     outcome: EventOutcome
     reason: str
     event: EventOut  # the stored event; for a duplicate, the one stored the first time
+
+
+class GuestRequestOut(BaseModel):
+    id: int
+    room_number: str | None
+    text: str
+    status: RequestStatus
+    review_reason: str | None
+    ai_output: str | None
+    created_at: datetime
+    tasks: list[TaskOut]  # the tasks created from this request, by the AI or by staff
