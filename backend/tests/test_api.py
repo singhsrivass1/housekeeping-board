@@ -123,6 +123,22 @@ def test_repeated_event_id_is_duplicate_and_changes_nothing(client):
     assert client.get("/api/rooms/101").json() == room_after_first  # no state change
 
 
+def test_demo_reset_needs_the_token(client, monkeypatch):
+    monkeypatch.delenv("DEMO_RESET_TOKEN", raising=False)
+    assert client.post("/api/demo/reset").status_code == 404  # no token configured: no reset at all
+
+    monkeypatch.setenv("DEMO_RESET_TOKEN", "s3cret")
+    assert client.post("/api/demo/reset").status_code == 403
+    response = client.post("/api/demo/reset", headers={"X-Demo-Token": "wrong"})
+    assert response.status_code == 403
+    assert response.json() == {"detail": "Missing or wrong X-Demo-Token header."}
+
+    client.post("/api/rooms/101/checkout")  # change something, so the reset has work to do
+    response = client.post("/api/demo/reset", headers={"X-Demo-Token": "s3cret"})
+    assert response.status_code == 200
+    assert next(room for room in response.json() if room["number"] == "101")["status"] == "occupied"
+
+
 def test_staff_list(client):
     assert client.get("/api/staff").json() == ["Ana", "Ben", "Carla", "Dev"]
 

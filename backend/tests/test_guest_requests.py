@@ -102,6 +102,22 @@ def test_dismiss(client, fake_llm):
     assert client.get("/api/requests", params={"status": "needs_review"}).json() == []
 
 
+def test_guest_requests_are_rate_limited_per_ip(client, fake_llm):
+    fake_llm.error = LLMError("AI is not configured")
+    guest = {"X-Forwarded-For": "203.0.113.7, 10.0.0.1"}  # the first entry is the guest; the rest are proxies
+    for _ in range(10):
+        assert client.post("/api/requests", json={"text": "Towels please"}, headers=guest).status_code == 201
+
+    response = client.post("/api/requests", json={"text": "Towels please"}, headers=guest)
+    assert response.status_code == 429
+    assert response.json() == {"detail": "Too many requests, try again in a minute."}
+    assert response.headers["Retry-After"] == "60"
+    assert len(client.get("/api/requests").json()) == 10  # the refused one was not saved
+
+    other_guest = {"X-Forwarded-For": "198.51.100.2"}
+    assert client.post("/api/requests", json={"text": "Towels please"}, headers=other_guest).status_code == 201
+
+
 def test_empty_text_returns_422(client, fake_llm):
     response = client.post("/api/requests", json={"text": "   "})
     assert response.status_code == 422

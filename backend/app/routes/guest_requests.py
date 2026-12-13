@@ -1,15 +1,17 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 
 from app import domain
 from app.db import SessionDep
 from app.llm import LLMDep
 from app.models import RequestStatus
+from app.rate_limit import limit_guest_requests
 from app.schemas import GuestRequestIn, GuestRequestOut, ResolveIn
 
 router = APIRouter(prefix="/api/requests", tags=["guest requests"])
 
 
-@router.post("", response_model=GuestRequestOut, status_code=201)
+# The rate limit runs first: a client's 11th request within a minute gets 429.
+@router.post("", response_model=GuestRequestOut, status_code=201, dependencies=[Depends(limit_guest_requests)])
 def submit(body: GuestRequestIn, session: SessionDep, llm: LLMDep):
     """Always 201 once saved, even if the AI failed: check status and review_reason."""
     guest_request = domain.submit_guest_request(session, body.text, body.room, llm)

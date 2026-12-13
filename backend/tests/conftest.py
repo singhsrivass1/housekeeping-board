@@ -4,7 +4,7 @@ from sqlalchemy.event import listen
 from sqlalchemy.pool import StaticPool
 from sqlmodel import Session, SQLModel, create_engine
 
-from app import domain
+from app import domain, rate_limit
 from app.db import enable_foreign_keys, get_session
 from app.llm import FakeProvider, get_llm
 from app.main import app
@@ -42,6 +42,7 @@ def client(engine, fake_llm):
 
     app.dependency_overrides[get_session] = get_test_session
     app.dependency_overrides[get_llm] = lambda: fake_llm  # tests never reach the network
+    rate_limit.recent_requests.clear()  # every test starts with a fresh rate limit
     # Deliberately not "with TestClient(app)": that would run the startup hook,
     # which creates and seeds the real SQLite file.
     yield TestClient(app)

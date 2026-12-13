@@ -49,4 +49,5 @@ Or run it as one service, like production: `npm run build` in `frontend/`, then 
 - The AI's answer is checked by our own code: the room must exist and match the guest's selection, and nothing may be unclear. Anything doubtful goes to staff review. An AI failure never reaches the guest as an error.
 - Check-in and check-out events are idempotent, and stale events are ignored. A database index allows at most one open cleaning task per room.
 - No UI or state library: a typed fetch wrapper, one polling hook and a tiny router.
+- Light protection for a public demo: guest requests are limited to 10 a minute per IP, and the demo reset needs a secret token.
 - Deployment: `render.yaml` for a free Render web service, with a free Neon Postgres. A free Render instance sleeps after 15 minutes without traffic, so the next visit takes about a minute to wake it.

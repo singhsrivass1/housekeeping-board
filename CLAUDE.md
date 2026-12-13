@@ -55,4 +55,6 @@ npm run lint     # oxlint
 
 Production, one service: `npm run build` in `frontend/`, then start uvicorn as above and open http://127.0.0.1:8000.
 
-`POST /api/demo/reset` wipes the database and reloads the demo rooms.
+`POST /api/demo/reset` wipes the database and reloads the demo rooms. It needs the header `X-Demo-Token` equal to the env var `DEMO_RESET_TOKEN`; when that variable is unset, the endpoint returns 404.
+
+`POST /api/requests` is rate-limited to 10 per minute per client IP (`app/rate_limit.py`, in memory; the IP is the first entry of `X-Forwarded-For`, because Render sits behind a proxy).

@@ -20,3 +20,5 @@ services:
         sync: false
       - key: GEMINI_MODEL
         value: gemini-3.5-flash-lite
+      - key: DEMO_RESET_TOKEN # entered in the Render dashboard; leave it empty to switch reset off (404)
+        sync: false
