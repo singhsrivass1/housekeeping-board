@@ -2,7 +2,7 @@
 
 A small app for a hotel's housekeeping team. Staff get a mobile board of rooms (dirty, ready, occupied) with their tasks. Guests type requests in plain words, such as "Can I have extra towels, and please skip cleaning today?", and an AI turns them into tasks for the right room. Anything the AI isn't sure about goes to a staff review queue instead.
 
-**Live demo:** _link coming soon_
+**Live demo:** https://hotel-housekeeping-kdck.onrender.com/
 
 <p>
   <img src="docs/screenshots/board.png" width="190" alt="The board">
