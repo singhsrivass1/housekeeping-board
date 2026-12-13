@@ -292,10 +292,11 @@ def list_staff() -> list[str]:
     return list(STAFF)
 
 
-# (number, status, assignee, arriving_today)
+# (number, status, assignee, arriving_today). 101 starts occupied and 102 ready, so the sample
+# events (check out 101, the same again, check in 102, a stale checkout of 102) replay cleanly.
 SEED_ROOMS = [
     ("101", RoomStatus.occupied, None, False),
-    ("102", RoomStatus.occupied, None, False),
+    ("102", RoomStatus.ready, None, False),
     ("103", RoomStatus.dirty, "Ana", False),
     ("104", RoomStatus.ready, None, True),
     ("105", RoomStatus.occupied, None, False),

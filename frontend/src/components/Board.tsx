@@ -6,6 +6,8 @@ import { RoomSheet } from './RoomSheet'
 import { ArrivingBadge, ErrorMessage, Link, Skeleton, StatusChip } from './ui'
 
 const HOTEL_NAME = 'Seaside Hotel'
+const HEADER_LINK =
+  'inline-flex min-h-11 items-center justify-center rounded-lg border border-gray-300 bg-white px-3 text-sm font-medium'
 
 // Sections in the order staff work through them.
 const SECTIONS: { status: RoomStatus; title: string; empty: string }[] = [
@@ -42,12 +44,21 @@ export function Board({ showToast }: { showToast: (message: string) => void }) {
               {data ? `${toClean} to clean · ${arriving} arriving today` : 'Loading…'}
             </p>
           </div>
-          <Link
-            to="/request"
-            className="inline-flex min-h-11 shrink-0 items-center rounded-lg border border-gray-300 bg-white px-3 text-sm font-medium"
-          >
-            Guest request
-          </Link>
+          <nav className="flex shrink-0 flex-col gap-2">
+            <Link to="/review" className={HEADER_LINK}>
+              Review
+              {/* The count badge only appears when something is waiting. */}
+              {toReview > 0 && (
+                <span className="ml-2 rounded-full bg-accent px-2 py-0.5 text-xs font-semibold text-white">
+                  {toReview}
+                  <span className="sr-only"> waiting</span>
+                </span>
+              )}
+            </Link>
+            <Link to="/request" className={HEADER_LINK}>
+              Guest request
+            </Link>
+          </nav>
         </header>
 
         {toReview > 0 && (

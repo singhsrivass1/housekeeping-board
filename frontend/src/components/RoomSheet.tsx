@@ -96,8 +96,7 @@ export function RoomSheet({ room, requests, onClose, onChanged, showToast }: Pro
   const busy = pending !== null
   const cleaningTask = room.open_tasks.find((task) => task.kind === 'cleaning')
   const main = mainAction(room, cleaningTask)
-  // A dirty room's cleaning task is what "Mark cleaned" completes, so it isn't listed again.
-  const tasks = room.status === 'dirty' ? room.open_tasks.filter((task) => task !== cleaningTask) : room.open_tasks
+  const tasks = room.open_tasks // every open task, a dirty room's cleaning task included
   const names = staff.data ?? []
 
   return (

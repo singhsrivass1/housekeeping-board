@@ -41,21 +41,32 @@ def test_invalid_transition_returns_409(client):
     assert response.json() == {"detail": "Room 104 is not occupied, so it can't be checked out."}
 
 
-def test_events_are_idempotent_and_ignore_stale(client, engine):
-    # Room 102 is seeded as occupied, but event e2 checks it IN, which needs "ready".
-    # We get it to ready the way a real hotel would: check out, then finish the cleaning.
-    # This uses only the public API, so the test can't create a state the app couldn't reach.
-    room = client.post("/api/rooms/102/checkout").json()
-    client.post(f"/api/tasks/{cleaning_tasks(room)[0]['id']}/complete")
-    assert client.get("/api/rooms/102").json()["status"] == "ready"
+# The assignment's four sample events, in order.
+SAMPLE_EVENTS = [
+    {"event_id": "e1", "type": "checkout", "room": "101", "occurred_at": "2027-01-10T10:00:00Z"},
+    {"event_id": "e1", "type": "checkout", "room": "101", "occurred_at": "2027-01-10T10:00:00Z"},
+    {"event_id": "e2", "type": "checkin", "room": "102", "occurred_at": "2027-01-10T14:00:00Z"},
+    {"event_id": "e3", "type": "checkout", "room": "102", "occurred_at": "2027-01-10T09:00:00Z"},
+]
 
-    events = [
-        {"event_id": "e1", "type": "checkout", "room": "101", "occurred_at": "2027-01-10T10:00:00Z"},
-        {"event_id": "e1", "type": "checkout", "room": "101", "occurred_at": "2027-01-10T10:00:00Z"},
-        {"event_id": "e2", "type": "checkin", "room": "102", "occurred_at": "2027-01-10T14:00:00Z"},
-        {"event_id": "e3", "type": "checkout", "room": "102", "occurred_at": "2027-01-10T09:00:00Z"},
+
+def test_sample_events_replay_cleanly_on_the_seed(client):
+    # No setup: the seed has 101 occupied and 102 ready. Each event is posted on its own, as it would arrive.
+    results = [client.post("/api/events", json=event).json()[0] for event in SAMPLE_EVENTS]
+    assert [(r["outcome"], r["reason"]) for r in results] == [
+        ("applied", "Applied: room 101 is now dirty."),
+        ("duplicate", "Event e1 was already received, so it was ignored."),
+        ("applied", "Applied: room 102 is now occupied."),
+        ("stale", "stale"),  # 09:00 is older than e2's 14:00, so 102 stays occupied
     ]
-    response = client.post("/api/events", json=events)
+    room_101 = client.get("/api/rooms/101").json()
+    assert room_101["status"] == "dirty"
+    assert [task["kind"] for task in room_101["open_tasks"]] == ["cleaning"]  # exactly one cleaning task
+    assert client.get("/api/rooms/102").json()["status"] == "occupied"
+
+
+def test_events_are_idempotent_and_ignore_stale(client, engine):
+    response = client.post("/api/events", json=SAMPLE_EVENTS)  # all four in one request this time
     assert response.status_code == 200
     results = response.json()
 
