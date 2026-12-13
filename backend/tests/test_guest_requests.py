@@ -46,7 +46,7 @@ def test_unknown_room_needs_review_and_creates_no_tasks(client, fake_llm):
 @pytest.mark.parametrize(
     "error, reason",
     [
-        (LLMError("The AI didn't answer within 10 seconds."), "The AI didn't answer within 10 seconds."),
+        (LLMError("The AI call failed (ReadTimeout): timed out"), "The AI call failed (ReadTimeout): timed out"),
         (RuntimeError("something broke"), "The AI step failed unexpectedly (RuntimeError)."),
     ],
 )

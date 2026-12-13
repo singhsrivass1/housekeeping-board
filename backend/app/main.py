@@ -1,15 +1,19 @@
 """App creation, startup seeding and error handlers."""
 
 from contextlib import asynccontextmanager
+from pathlib import Path
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from sqlmodel import Session
 
 from app import domain
 from app.db import create_tables, engine
 from app.routes import demo, events, guest_requests, rooms, tasks
+
+# The built frontend (`npm run build` in frontend/). Serving it here makes production one service.
+FRONTEND_DIST = Path(__file__).resolve().parent.parent.parent / "frontend" / "dist"
 
 
 @asynccontextmanager
@@ -61,3 +65,18 @@ app.include_router(demo.router)
 @app.get("/api/health")
 def health():
     return {"status": "ok"}
+
+
+# Registered last, so it only gets the paths that no API route above claimed.
+@app.get("/{path:path}", include_in_schema=False)
+def frontend(path: str):
+    """Serve the built frontend: real files as they are, any other path as index.html."""
+    if path.startswith("api/"):
+        raise HTTPException(status_code=404, detail="Not Found")  # an unknown API path stays a JSON 404
+    dist = FRONTEND_DIST.resolve()
+    if not (dist / "index.html").is_file():
+        raise HTTPException(status_code=404, detail="The frontend isn't built. Run `npm run build` in frontend/.")
+    file = (dist / path).resolve()
+    if file.is_file() and file.is_relative_to(dist):  # e.g. /assets/index-abc123.js, never outside dist
+        return FileResponse(file)
+    return FileResponse(dist / "index.html")  # e.g. /review: a screen of the single-page app

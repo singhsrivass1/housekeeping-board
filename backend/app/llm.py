@@ -9,7 +9,6 @@ from functools import cache
 from pathlib import Path
 from typing import Annotated, Protocol
 
-import httpx
 from dotenv import load_dotenv
 from fastapi import Depends
 from google import genai
@@ -70,9 +69,6 @@ class GeminiProvider:
             http_options=types.HttpOptions(
                 timeout=TIMEOUT_SECONDS * 1000,  # the SDK takes milliseconds
                 retry_options=types.HttpRetryOptions(attempts=1),  # one try, no retries
-                # Send requests through the official httpx (the SDK would default to its
-                # httpx2 fork), so the httpx.TimeoutException below is what a timeout raises.
-                httpx_client=httpx.Client(),
             ),
         )
 
@@ -91,9 +87,7 @@ class GeminiProvider:
         try:
             response = self.client.models.generate_content(model=self.model, contents=prompt, config=config)
             raw = response.text
-        except httpx.TimeoutException:
-            raise LLMError(f"The AI didn't answer within {TIMEOUT_SECONDS} seconds.")
-        except Exception as error:
+        except Exception as error:  # includes a timeout, which reads "(ReadTimeout): timed out"
             message = str(error).replace(self.api_key, "[hidden]")[:200]  # never expose the key
             raise LLMError(f"The AI call failed ({type(error).__name__}): {message}")
 

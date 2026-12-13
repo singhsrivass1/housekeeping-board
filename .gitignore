@@ -10,3 +10,7 @@
 # Python / pytest caches
 __pycache__/
 .pytest_cache/
+
+# Frontend dependencies and build output
+node_modules/
+frontend/dist/
