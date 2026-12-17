@@ -26,6 +26,7 @@ FastAPI back end plus a small React front end. An AI step turns guests' free-tex
 - `src/usePoll.ts` loads data, refreshes it on a timer (the board every 10 s), and exposes `reload()` for after actions.
 - `src/navigation.ts` is a tiny router (`/` board, `/request` guest form, `/review` review queue).
 - `src/components/`: one file per screen (`Board`, `RoomSheet`, `RequestScreen`, `ReviewScreen`) plus `ui.tsx` for shared pieces.
+- `src/manager/` (manager dashboard, no UI yet, mock data only): `mockData.ts` makes a seeded 500-room hotel from a passed-in `now` (never the clock); `priority.ts` has `scoreRoom` / `isOverdue` with every weight in `WEIGHTS`; `assign.ts` has `suggestCleanNext` (most urgent first, to the least-loaded cleaner, home floor breaking ties so loads stay within 1) and `cleanerWorkload`. Pure functions, tested with Vitest (`*.test.ts`).
 
 ## Rule
 
@@ -44,13 +45,14 @@ uvicorn app.main:app --reload     # API on http://127.0.0.1:8000, docs at /docs
 pytest                            # each test uses a fresh in-memory database
 ```
 
-Front end (from `frontend/`, Node 20+):
+Front end (from `frontend/`, Node 22.12+):
 
 ```bash
 npm install
 npm run dev      # development: http://localhost:5173, forwards /api to the backend on port 8000
 npm run build    # type-check and build into frontend/dist
 npm run lint     # oxlint
+npm test         # vitest (src/manager)
 ```
 
 Production, one service: `npm run build` in `frontend/`, then start uvicorn as above and open http://127.0.0.1:8000.

@@ -13,7 +13,7 @@ A small app for a hotel's housekeeping team. Staff get a mobile board of rooms (
 
 ## Run locally
 
-Needs Python 3.12 and Node 20 or newer.
+Needs Python 3.12 and Node 22.12 or newer (Vitest needs it; Render uses Node 24).
 
 Back end, from `backend/`:
 
