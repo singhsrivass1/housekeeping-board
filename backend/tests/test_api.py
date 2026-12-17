@@ -185,3 +185,12 @@ def test_concurrent_checkout_never_creates_a_second_cleaning_task(client, engine
             Task.room_number == "101", Task.kind == TaskKind.cleaning, Task.status == TaskStatus.open
         )
         assert len(session.exec(statement).all()) == 1
+
+def test_checkin_clears_arriving_today(client):
+    rooms = client.get("/api/rooms").json()
+    room = next(r for r in rooms if r["status"] == "ready" and r["arriving_today"])
+
+    response = client.post(f"/api/rooms/{room['number']}/checkin")
+    assert response.status_code == 200
+    assert response.json()["status"] == "occupied"
+    assert response.json()["arriving_today"] is False

@@ -358,14 +358,12 @@ def _check_out(session: Session, room: Room) -> None:
             # i.e. it checked the room out first. Undo our changes and report a conflict.
             session.rollback()
             raise DomainError(f"Room {room.number} was just checked out by another request.")
-
-
 def _check_in(room: Room) -> None:
     """The check-in rule, without committing."""
     if room.status != RoomStatus.ready:
         raise DomainError(f"Room {room.number} is not ready, so it can't be checked in.")
     room.status = RoomStatus.occupied
-
+    room.arriving_today = False   # use the real field name; for a date field, set it to None
 
 def _open_cleaning_task(session: Session, room_number: str) -> Task | None:
     statement = select(Task).where(
