@@ -7,6 +7,7 @@ import {
   managerReducer,
   NO_FILTERS,
   topSuggestions,
+  type CountKey,
   type ManagerAction,
   type ManagerState,
 } from './state'
@@ -96,13 +97,29 @@ describe('managerReducer', () => {
     expect(managerReducer(state, { type: 'clearFilters' }).filters).toEqual(NO_FILTERS)
   })
 
+  // What the "Needs action" tab lists after clicking a top-bar count.
+  function queueAfterClicking(count: CountKey) {
+    const state = managerReducer(start(), { type: 'toggleCount', count })
+    return filterQueue(rankQueue(state.rooms, now), state.filters, now)
+  }
+
   it('clicking the Overdue count shows exactly as many queue rows as the count', () => {
-    const before = start()
-    const after = managerReducer(before, { type: 'toggleCount', count: 'overdue' })
-    const shown = filterQueue(rankQueue(after.rooms, now), after.filters, now) // what the page lists
-    expect(shown).toHaveLength(countRooms(before.rooms, now).overdue)
+    const shown = queueAfterClicking('overdue')
+    expect(shown).toHaveLength(countRooms(start().rooms, now).overdue)
     // The case that used to go missing: occupied rooms overdue because a guest arrives soon.
     expect(shown.some((row) => row.room.status === 'occupied')).toBe(true)
+  })
+
+  it('clicking the Arriving in 2h count shows exactly as many queue rows as the count', () => {
+    const shown = queueAfterClicking('arrivingSoon')
+    expect(shown).toHaveLength(countRooms(start().rooms, now).arrivingSoon)
+    // Occupied rooms with a guest due within 2 hours: late checkout risks.
+    expect(shown.some((row) => row.room.status === 'occupied')).toBe(true)
+  })
+
+  it('clicking the Dirty or Cleaning count shows exactly as many queue rows as the count', () => {
+    expect(queueAfterClicking('dirty')).toHaveLength(countRooms(start().rooms, now).dirty)
+    expect(queueAfterClicking('cleaning')).toHaveLength(countRooms(start().rooms, now).cleaning)
   })
 
   it('switches tabs and opens and closes room details', () => {

@@ -9,16 +9,18 @@ export interface QueueRow {
   score: number
   reasons: string[]
   overdue: boolean
-  lateCheckout: boolean // occupied, and the next guest arrives within the hour: nothing to clean yet
+  lateCheckout: boolean // occupied, and the next guest is due within 2 hours: nothing to clean yet
 }
 
-// An occupied room whose next guest arrives within the hour: someone has to chase the checkout.
+// An occupied room whose next guest is due within 2 hours (or already overdue because of the
+// arrival): someone has to chase the checkout. It covers both arrival rules in the top bar, so the
+// "Overdue" and "Arriving in 2h" counts always equal their queue rows.
 function isLateCheckoutRisk(room: Room, now: Date): boolean {
-  return room.status === 'occupied' && isArrivalOverdue(room, now)
+  return room.status === 'occupied' && (isArrivalOverdue(room, now) || arrivingSoonNotReady(room, now))
 }
 
 // The "Needs action" queue, most urgent first: dirty and cleaning rooms, plus late checkout risks
-// (so every overdue room is in it).
+// (so every room behind a top-bar count is in it).
 export function rankQueue(rooms: Room[], now: Date): QueueRow[] {
   return rooms
     .filter((room) => room.status === 'dirty' || room.status === 'cleaning' || isLateCheckoutRisk(room, now))
