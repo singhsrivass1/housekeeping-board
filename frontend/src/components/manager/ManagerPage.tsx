@@ -72,7 +72,7 @@ export function ManagerPage({ showToast }: { showToast: (message: string) => voi
             to="/"
             className="inline-flex min-h-11 items-center rounded-lg border border-gray-300 bg-white px-3 text-sm font-medium"
           >
-            Staff board
+            Back to board
           </Link>
         </header>
 

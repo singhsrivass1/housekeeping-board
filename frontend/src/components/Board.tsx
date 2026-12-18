@@ -58,6 +58,9 @@ export function Board({ showToast }: { showToast: (message: string) => void }) {
             <Link to="/request" className={HEADER_LINK}>
               Guest request
             </Link>
+            <Link to="/manager" className={HEADER_LINK}>
+              Manager view
+            </Link>
           </nav>
         </header>
 

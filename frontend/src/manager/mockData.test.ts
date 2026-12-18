@@ -24,13 +24,13 @@ describe('generateHotel', () => {
     const { rooms, cleaners } = generateHotel(now)
     expect(rooms.filter((r) => r.status === 'dirty')).toHaveLength(120)
     for (const r of rooms) {
-      // dirtySince only for rooms that aren't clean yet, at most 140 minutes ago.
+      // dirtySince only for rooms that aren't clean yet, at most 135 minutes ago.
       expect(r.dirtySince !== null).toBe(r.status === 'dirty' || r.status === 'cleaning')
-      if (r.dirtySince) expect(minutesFromNow(r.dirtySince)).toBeGreaterThanOrEqual(-140)
-      // Arrivals are today, 11:00 to 19:45 (2 to 10.75 hours after 09:00).
+      if (r.dirtySince) expect(minutesFromNow(r.dirtySince)).toBeGreaterThanOrEqual(-135)
+      // Arrivals are today, 09:30 to 19:45 (30 minutes to 10.75 hours after 09:00).
       if (r.arrivalTime) {
         expect(new Date(r.arrivalTime).toDateString()).toBe(now.toDateString())
-        expect(minutesFromNow(r.arrivalTime)).toBeGreaterThanOrEqual(120)
+        expect(minutesFromNow(r.arrivalTime)).toBeGreaterThanOrEqual(30)
         expect(minutesFromNow(r.arrivalTime)).toBeLessThanOrEqual(645)
       }
       if (r.assignee) expect(cleaners.map((c) => c.id)).toContain(r.assignee)
@@ -39,6 +39,9 @@ describe('generateHotel', () => {
     const overdue = rooms.filter((r) => isOverdue(r, now)).length
     expect(overdue).toBeGreaterThanOrEqual(15)
     expect(overdue).toBeLessThanOrEqual(25)
+    // And some are overdue because a guest arrives within the hour and the room isn't ready.
+    const guestSoon = rooms.filter((r) => r.arrivalTime && r.status !== 'ready' && minutesFromNow(r.arrivalTime) < 60)
+    expect(guestSoon.length).toBeGreaterThanOrEqual(3)
 
     expect(cleaners).toHaveLength(10)
     expect(cleaners.flatMap((c) => c.homeFloors).sort((a, b) => a - b)).toEqual(

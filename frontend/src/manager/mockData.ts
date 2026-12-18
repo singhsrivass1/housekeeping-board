@@ -74,10 +74,10 @@ export function generateHotel(now: Date, seed = 1): { rooms: Room[]; cleaners: C
         number: String(floor * 100 + n),
         floor,
         status,
-        // Dirty for 5 to 140 minutes, so about 1 in 7 of these rooms is past the 120-minute mark.
-        dirtySince: notClean ? minutesFromNow(-(5 + whole(136))) : null,
-        // About 30% of rooms have a guest arriving today: 11:00 to 19:45 (now is 09:00), every 15 min.
-        arrivalTime: chance(0.3) ? minutesFromNow(120 + 15 * whole(36)) : null,
+        // Dirty for 5 to 135 minutes, so about 1 in 9 of these rooms is past the 120-minute mark.
+        dirtySince: notClean ? minutesFromNow(-(5 + whole(131))) : null,
+        // About 30% of rooms have a guest arriving today: 09:30 to 19:45 (now is 09:00), every 15 min.
+        arrivalTime: chance(0.3) ? minutesFromNow(30 + 15 * whole(42)) : null,
         vip: chance(0.05),
         assignee: hasCleaner ? homeCleaner(floor) : null,
         // About 3% of dirty rooms are flagged urgent and 3% low.
