@@ -31,8 +31,22 @@ const shown = (filters: Partial<Filters>) =>
   rooms.filter((r) => matchesFilters(r, { ...NO_FILTERS, ...filters }, now)).map((r) => r.number)
 
 describe('selectors', () => {
-  it('ranks only dirty and cleaning rooms, most urgent first', () => {
+  it('ranks dirty and cleaning rooms, most urgent first', () => {
+    // 202 is occupied with a guest in 90 minutes: not overdue yet, so not in the queue.
     expect(rankQueue(rooms, now).map((row) => row.room.number)).toEqual(['102', '101', '201'])
+  })
+
+  it('adds occupied rooms whose next guest arrives within the hour, as a late checkout risk', () => {
+    const queue = rankQueue(
+      [
+        room('301', { status: 'occupied', dirtySince: null, arrivalTime: minutesFromNow(30) }),
+        room('302', { status: 'occupied', dirtySince: null, arrivalTime: minutesFromNow(90) }),
+        room('303', { status: 'ready', dirtySince: null, arrivalTime: minutesFromNow(30) }),
+      ],
+      now,
+    )
+    expect(queue.map((row) => row.room.number)).toEqual(['301'])
+    expect(queue[0]).toMatchObject({ lateCheckout: true, overdue: true, reasons: ['Late checkout risk', 'Guest arrives 09:30'] })
   })
 
   it('counts the whole hotel for the top bar', () => {

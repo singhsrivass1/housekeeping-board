@@ -4,7 +4,7 @@ import type { ManagerAction } from '../../manager/state'
 import type { Cleaner } from '../../manager/types'
 import { AssignSelect, OverrideSelect, ReasonChips, StatusChip } from './controls'
 
-// The "Needs action" queue: one table row per dirty or cleaning room, already ranked and filtered.
+// The "Needs action" queue: one table row per room that needs action, already ranked and filtered.
 // memo: skip re-rendering the 150 rows when none of these props changed (e.g. a room's details open).
 export const NeedsActionQueue = memo(function NeedsActionQueue({ rows, cleaners, dispatch, notify }: {
   rows: QueueRow[]
@@ -19,7 +19,7 @@ export const NeedsActionQueue = memo(function NeedsActionQueue({ rows, cleaners,
   return (
     <div className="overflow-x-auto rounded-xl border border-gray-200 bg-white">
       <table className="w-full text-left text-sm">
-        <caption className="sr-only">Dirty and cleaning rooms, most urgent first</caption>
+        <caption className="sr-only">Rooms that need action, most urgent first</caption>
         <thead className="border-b border-gray-200 bg-gray-50 text-xs uppercase tracking-wide text-gray-600">
           <tr>
             <th scope="col" className="px-3 py-2 font-semibold">Room</th>
@@ -29,7 +29,7 @@ export const NeedsActionQueue = memo(function NeedsActionQueue({ rows, cleaners,
           </tr>
         </thead>
         <tbody className="divide-y divide-gray-100">
-          {rows.map(({ room, reasons, overdue }) => (
+          {rows.map(({ room, reasons, overdue, lateCheckout }) => (
             <tr key={room.number}>
               <td className="px-3 py-2 align-top">
                 <button
@@ -48,7 +48,12 @@ export const NeedsActionQueue = memo(function NeedsActionQueue({ rows, cleaners,
                 <ReasonChips reasons={reasons} overdue={overdue} />
               </td>
               <td className="px-3 py-2 align-top">
-                <AssignSelect room={room} cleaners={cleaners} dispatch={dispatch} notify={notify} />
+                {/* Nobody can clean a room with a guest still in it, so there's no one to assign yet. */}
+                {lateCheckout ? (
+                  <span className="text-sm text-gray-600">Still occupied</span>
+                ) : (
+                  <AssignSelect room={room} cleaners={cleaners} dispatch={dispatch} notify={notify} />
+                )}
               </td>
               <td className="px-3 py-2 align-top">
                 <OverrideSelect room={room} dispatch={dispatch} notify={notify} />

@@ -6,8 +6,8 @@ import type { Cleaner, Room } from '../../manager/types'
 import { Button } from '../ui'
 import { AssignSelect, OverrideSelect, ReasonChips, StatusChip } from './controls'
 
-// A room's details in a modal dialog. `row` is its place in the queue (null when the room is
-// occupied or ready); only those rooms get the assign and override controls.
+// A room's details in a modal dialog. `row` is its place in the queue (null when the room isn't
+// in it); only queued rooms get the override control, and only cleanable ones the cleaner control.
 export function RoomDetails({ room, row, cleaners, dispatch, notify }: {
   room: Room
   row: QueueRow | null
@@ -79,7 +79,11 @@ export function RoomDetails({ room, row, cleaners, dispatch, notify }: {
             <div className="grid grid-cols-2 gap-3 text-sm">
               <div className="flex flex-col gap-1">
                 <span className="font-medium text-gray-700">Cleaner</span>
-                <AssignSelect room={room} cleaners={cleaners} dispatch={dispatch} notify={notify} />
+                {row.lateCheckout ? (
+                  <span className="text-gray-600">Still occupied</span>
+                ) : (
+                  <AssignSelect room={room} cleaners={cleaners} dispatch={dispatch} notify={notify} />
+                )}
               </div>
               <div className="flex flex-col gap-1">
                 <span className="font-medium text-gray-700">Override</span>

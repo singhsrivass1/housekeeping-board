@@ -4,9 +4,9 @@ import { nineAm } from '../../manager/mockData'
 import { clock } from '../../manager/priority'
 import {
   countRooms,
+  filterQueue,
   hasFilters,
   isCountOn,
-  matchesFilters,
   matchingRooms,
   overdueRooms,
   rankQueue,
@@ -49,7 +49,7 @@ export function ManagerPage({ showToast }: { showToast: (message: string) => voi
   const counts = useMemo(() => countRooms(rooms, now), [rooms, now])
   const queue = useMemo(() => rankQueue(rooms, now), [rooms, now])
   const rowByNumber = useMemo(() => new Map<string, QueueRow>(queue.map((row) => [row.room.number, row])), [queue])
-  const shownQueue = useMemo(() => queue.filter((row) => matchesFilters(row.room, filters, now)), [queue, filters, now])
+  const shownQueue = useMemo(() => filterQueue(queue, filters, now), [queue, filters, now])
   const floors = useMemo(() => roomsByFloor(rooms), [rooms])
   const overdue = useMemo(() => overdueRooms(rooms, now), [rooms, now])
   const matching = useMemo(() => matchingRooms(rooms, filters, now), [rooms, filters, now])

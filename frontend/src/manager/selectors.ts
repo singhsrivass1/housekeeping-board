@@ -1,6 +1,6 @@
 // What the manager page shows, worked out from the state. Pure functions: the components call
 // them inside useMemo, so they only run again when the rooms, filters or cleaners change.
-import { isOverdue, scoreRoom } from './priority'
+import { isArrivalOverdue, isOverdue, scoreRoom } from './priority'
 import { UNASSIGNED, type CountKey, type Filters } from './state'
 import type { Cleaner, Room } from './types'
 
@@ -9,14 +9,36 @@ export interface QueueRow {
   score: number
   reasons: string[]
   overdue: boolean
+  lateCheckout: boolean // occupied, and the next guest arrives within the hour: nothing to clean yet
 }
 
-// The "Needs action" queue: dirty and cleaning rooms, most urgent first.
+// An occupied room whose next guest arrives within the hour: someone has to chase the checkout.
+function isLateCheckoutRisk(room: Room, now: Date): boolean {
+  return room.status === 'occupied' && isArrivalOverdue(room, now)
+}
+
+// The "Needs action" queue, most urgent first: dirty and cleaning rooms, plus late checkout risks
+// (so every overdue room is in it).
 export function rankQueue(rooms: Room[], now: Date): QueueRow[] {
   return rooms
-    .filter((room) => room.status === 'dirty' || room.status === 'cleaning')
-    .map((room) => ({ room, ...scoreRoom(room, now), overdue: isOverdue(room, now) }))
+    .filter((room) => room.status === 'dirty' || room.status === 'cleaning' || isLateCheckoutRisk(room, now))
+    .map((room) => {
+      const { score, reasons } = scoreRoom(room, now)
+      const lateCheckout = isLateCheckoutRisk(room, now)
+      return {
+        room,
+        score,
+        reasons: lateCheckout ? ['Late checkout risk', ...reasons] : reasons,
+        overdue: isOverdue(room, now),
+        lateCheckout,
+      }
+    })
     .sort((a, b) => b.score - a.score)
+}
+
+// The queue rows that pass the filters: what the "Needs action" tab shows.
+export function filterQueue(queue: QueueRow[], filters: Filters, now: Date): QueueRow[] {
+  return queue.filter((row) => matchesFilters(row.room, filters, now))
 }
 
 // A guest arrives within the next 2 hours and the room isn't ready.

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { suggestCleanNext } from './assign'
 import { nineAm } from './mockData'
-import { rankQueue } from './selectors'
+import { countRooms, filterQueue, rankQueue } from './selectors'
 import {
   createInitialState,
   managerReducer,
@@ -94,6 +94,15 @@ describe('managerReducer', () => {
     expect(state.filters.arrivingSoon).toBe(true)
 
     expect(managerReducer(state, { type: 'clearFilters' }).filters).toEqual(NO_FILTERS)
+  })
+
+  it('clicking the Overdue count shows exactly as many queue rows as the count', () => {
+    const before = start()
+    const after = managerReducer(before, { type: 'toggleCount', count: 'overdue' })
+    const shown = filterQueue(rankQueue(after.rooms, now), after.filters, now) // what the page lists
+    expect(shown).toHaveLength(countRooms(before.rooms, now).overdue)
+    // The case that used to go missing: occupied rooms overdue because a guest arrives soon.
+    expect(shown.some((row) => row.room.status === 'occupied')).toBe(true)
   })
 
   it('switches tabs and opens and closes room details', () => {

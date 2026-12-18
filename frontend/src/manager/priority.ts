@@ -77,13 +77,18 @@ export function scoreRoom(room: Room, now: Date): { score: number; reasons: stri
   return { score, reasons }
 }
 
-// Overdue: dirty for more than 120 minutes, or a guest arrives in under 60 minutes (or has
-// already arrived) and the room isn't ready.
-export function isOverdue(room: Room, now: Date): boolean {
-  const dirtyTooLong = room.dirtySince !== null && minutesSince(room.dirtySince, now) > OVERDUE.dirtyMinutes
-  const guestSoon =
+// Overdue because of an arrival: a guest arrives in under 60 minutes (or has already arrived)
+// and the room isn't ready.
+export function isArrivalOverdue(room: Room, now: Date): boolean {
+  return (
     room.arrivalTime !== null &&
     room.status !== 'ready' &&
     minutesUntil(room.arrivalTime, now) < OVERDUE.arrivalMinutes
-  return dirtyTooLong || guestSoon
+  )
+}
+
+// Overdue: dirty for more than 120 minutes, or overdue because of an arrival.
+export function isOverdue(room: Room, now: Date): boolean {
+  const dirtyTooLong = room.dirtySince !== null && minutesSince(room.dirtySince, now) > OVERDUE.dirtyMinutes
+  return dirtyTooLong || isArrivalOverdue(room, now)
 }
