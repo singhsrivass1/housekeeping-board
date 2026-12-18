@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { generateHotel, nineAm } from './mockData'
+import { isOverdue } from './priority'
 
 const now = nineAm(new Date(2026, 11, 17))
+const minutesFromNow = (iso: string) => (new Date(iso).getTime() - now.getTime()) / 60_000
 
 describe('generateHotel', () => {
   it('makes the same hotel every time (and a different one for another seed)', () => {
@@ -22,11 +24,21 @@ describe('generateHotel', () => {
     const { rooms, cleaners } = generateHotel(now)
     expect(rooms.filter((r) => r.status === 'dirty')).toHaveLength(120)
     for (const r of rooms) {
-      // dirtySince only for rooms that aren't clean yet; arrivals are today.
+      // dirtySince only for rooms that aren't clean yet, at most 140 minutes ago.
       expect(r.dirtySince !== null).toBe(r.status === 'dirty' || r.status === 'cleaning')
-      if (r.arrivalTime) expect(new Date(r.arrivalTime).toDateString()).toBe(now.toDateString())
+      if (r.dirtySince) expect(minutesFromNow(r.dirtySince)).toBeGreaterThanOrEqual(-140)
+      // Arrivals are today, 11:00 to 19:45 (2 to 10.75 hours after 09:00).
+      if (r.arrivalTime) {
+        expect(new Date(r.arrivalTime).toDateString()).toBe(now.toDateString())
+        expect(minutesFromNow(r.arrivalTime)).toBeGreaterThanOrEqual(120)
+        expect(minutesFromNow(r.arrivalTime)).toBeLessThanOrEqual(645)
+      }
       if (r.assignee) expect(cleaners.map((c) => c.id)).toContain(r.assignee)
     }
+    // Enough overdue rooms to matter, not so many the dashboard is all red.
+    const overdue = rooms.filter((r) => isOverdue(r, now)).length
+    expect(overdue).toBeGreaterThanOrEqual(15)
+    expect(overdue).toBeLessThanOrEqual(25)
 
     expect(cleaners).toHaveLength(10)
     expect(cleaners.flatMap((c) => c.homeFloors).sort((a, b) => a - b)).toEqual(

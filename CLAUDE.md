@@ -24,9 +24,15 @@ FastAPI back end plus a small React front end. An AI step turns guests' free-tex
 
 - `src/api.ts` is the only place that calls the backend; on error it throws the backend's `detail` message. `src/types.ts` mirrors the API schemas.
 - `src/usePoll.ts` loads data, refreshes it on a timer (the board every 10 s), and exposes `reload()` for after actions.
-- `src/navigation.ts` is a tiny router (`/` board, `/request` guest form, `/review` review queue).
+- `src/navigation.ts` is a tiny router (`/` board, `/request` guest form, `/review` review queue, `/manager` manager dashboard).
 - `src/components/`: one file per screen (`Board`, `RoomSheet`, `RequestScreen`, `ReviewScreen`) plus `ui.tsx` for shared pieces.
-- `src/manager/` (manager dashboard, no UI yet, mock data only): `mockData.ts` makes a seeded 500-room hotel from a passed-in `now` (never the clock); `priority.ts` has `scoreRoom` / `isOverdue` with every weight in `WEIGHTS`; `assign.ts` has `suggestCleanNext` (most urgent first, to the least-loaded cleaner, home floor breaking ties so loads stay within 1) and `cleanerWorkload`. Pure functions, tested with Vitest (`*.test.ts`).
+- `src/manager/` is the manager dashboard's logic (mock data only, no backend yet), all pure functions tested with Vitest (`*.test.ts`):
+  - `mockData.ts` makes a seeded 500-room hotel from a passed-in `now` (never the clock).
+  - `priority.ts` has `scoreRoom` / `isOverdue`, with every weight in `WEIGHTS`.
+  - `assign.ts` has `suggestCleanNext` (most urgent first, to the least-loaded cleaner; the home floor breaks ties, so loads stay within 1) and `cleanerWorkload`.
+  - `state.ts` is the page's one `useReducer`: rooms, cleaners, filters, tab, open room.
+  - `selectors.ts` works out what the page shows (ranked queue, counts, filters); components call these inside `useMemo`.
+- `src/components/manager/` lays out the `/manager` page and only dispatches actions; no rules live there.
 
 ## Rule
 

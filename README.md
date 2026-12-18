@@ -42,6 +42,7 @@ Or run it as one service, like production: `npm run build` in `frontend/`, then 
 - **Database:** SQLite locally, Postgres (Neon) when `DATABASE_URL` is set.
 - **AI:** `backend/app/llm.py` puts Gemini behind a one-method interface, with a fake for tests.
 - **Front end:** React, Vite, TypeScript and Tailwind, built into `frontend/dist` and served by FastAPI. That makes production one service on one URL.
+- **Manager dashboard** (`/manager`, front end only for now): a desktop-first page over a seeded 500-room demo hotel, with a ranked "Needs action" queue, a floor grid, and per-cleaner "Clean next" suggestions ([screenshot](docs/screenshots/manager-queue.png)). Its rules are pure functions in `frontend/src/manager/`, tested with Vitest. Changes stay in the browser tab.
 
 ## Key decisions
 

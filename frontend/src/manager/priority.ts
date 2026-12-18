@@ -31,8 +31,8 @@ function minutesSince(iso: string, now: Date): number {
   return Math.floor((now.getTime() - new Date(iso).getTime()) / 60_000)
 }
 
-// "11:00" in local time.
-function clock(iso: string): string {
+// "11:00" in local time. Also used by the manager page.
+export function clock(iso: string): string {
   const time = new Date(iso)
   return `${String(time.getHours()).padStart(2, '0')}:${String(time.getMinutes()).padStart(2, '0')}`
 }

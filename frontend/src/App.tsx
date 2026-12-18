@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Board } from './components/Board'
 import { RequestScreen } from './components/RequestScreen'
 import { ReviewScreen } from './components/ReviewScreen'
+import { ManagerPage } from './components/manager/ManagerPage'
 import { Link } from './components/ui'
 import { usePath } from './navigation'
 
@@ -9,6 +10,7 @@ const TITLES: Record<string, string> = {
   '/': 'Board',
   '/request': 'Guest request',
   '/review': 'Review requests',
+  '/manager': 'Manager',
 }
 
 export default function App() {
@@ -35,6 +37,7 @@ export default function App() {
   if (path === '/') screen = <Board showToast={showToast} />
   else if (path === '/request') screen = <RequestScreen />
   else if (path === '/review') screen = <ReviewScreen showToast={showToast} />
+  else if (path === '/manager') screen = <ManagerPage showToast={showToast} />
   else
     screen = (
       <main className="mx-auto max-w-lg space-y-3 px-4 py-6">
